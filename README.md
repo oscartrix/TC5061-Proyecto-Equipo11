@@ -72,7 +72,7 @@ El detalle completo de la formulación se encuentra en [`references/ml-canvas.md
 ├── references/
 │   ├── ml-canvas.md         <- Machine Learning Canvas completo para P1, P2 y P3
 │   └── architecture/        <- Diagramas de arquitectura (Markdown/Mermaid, HTML interactivo y PNG)
-├── docs/                    <- Reportes PDF, monitoreo.md, finops.md, analisis_onnx.md y evidencia
+├── docs/                    <- Reportes PDF (incluye TC5061_Proyecto_Final_Equipo11.pdf), model_card.md, monitoreo.md, finops.md, analisis_onnx.md y evidencia
 ├── reports/
 │   ├── propuesta_equipo11.md <- Documento integrador de la propuesta y resultados con APA 7
 │   ├── carga/               <- CSV de Locust y docker stats por motor, figuras y tablas de FinOps
@@ -611,7 +611,10 @@ Estructura de `tests/`:
 | `test_predict.py` | Inferencia por CLI con champions en un registro temporal, CSV/Parquet, conservación de filas y errores de entrada |
 | `test_evaluation.py`, `test_evaluate_cli.py` | Comparaciones exactas contra baselines, errores por clase, segmentos temporales, cohortes comunes y artefactos de evaluación en MLflow |
 | `test_contracts.py`, `test_deepchecks.py`, `test_run_validation.py` | Contratos completos, rangos, tipos, claves únicas, condiciones de DeepChecks y archivos requeridos |
-| `test_drift.py` | Drift entre train y test, muestreo reproducible, umbrales y bloqueo con reportes |
+| `test_drift.py`, `test_evidently_drift.py`, `test_drift_performance.py`, `test_monitoring_data.py` | Drift entre train y test, reportes de Evidently, relación drift-desempeño y preparación de conjuntos |
+| `test_retrain.py`, `test_ab_testing.py` | Reentrenamiento de P2, comparación pareada por bloques estación-día, McNemar y compuerta de promoción |
+| `test_api_main.py`, `test_api_schemas.py`, `test_api_model.py`, `test_onnx_model.py`, `test_api_jobs.py` | Endpoints REST, validación 422 por fila y en lotes, respaldo sklearn/ONNX y cola asíncrona con Redis/RQ |
+| `test_finops.py` | Cálculo de capacidad dentro del nivel de servicio, costo por millón de filas y escenarios FinOps |
 
 Las pruebas de características usan conteos variables y estaciones con patrones distintos. En P1 verifican valores exactos de los cuatro rezagos y la media móvil, días sin viajes, estaciones nuevas y el límite de 21 días de historial. Cambiar los viajes del día actual o posteriores debe conservar los predictores pasados. En P2 se comprueba que modificar viajes futuros cambie el objetivo de tres horas, pero conserve los predictores disponibles en el corte, y que la actividad de 2026 no altere la selección de estaciones basada en entrenamiento. Los perfiles P3 cubren duraciones límite, proporciones y estaciones sin llegadas.
 
@@ -705,8 +708,8 @@ La ingesta completa descargó 1,070.1 MB de CSV de 33 meses. Durante la generaci
 ![Evaluación de champions frente a baselines](docs/evidencia/05_evaluacion.png)
 ![Inferencia con los tres champions](docs/evidencia/06_inferencia.png)
 
-### Monitoreo, A/B testing y Continuous Training (P2)
-El detalle de los periodos, el método, la interpretación del drift, el A/B testing y la recomendación de reentrenamiento está en [`docs/monitoreo.md`](docs/monitoreo.md).
+### Monitoreo, gobernanza, A/B testing y Continuous Training (P2)
+El detalle de los periodos, el método, la interpretación del drift, el A/B testing y la recomendación de reentrenamiento está en [`docs/monitoreo.md`](docs/monitoreo.md). La documentación de uso previsto, métricas, privacidad, limitaciones y mantenimiento del modelo en servicio se encuentra en [`docs/model_card.md`](docs/model_card.md).
 
 ```bash
 make drift-report                              # Evidently: referencia train contra jul-sep 2026
@@ -724,8 +727,8 @@ make ab-test                                   # champion contra retrain-jun sob
 
 El workflow [`ci.yml`](.github/workflows/ci.yml) es la revisión rápida y corre en cada push a cualquier rama y en cada PR hacia `main`:
 
-- `tests`: pytest en una matriz de Linux y macOS, con caché de pip. Incluye las pruebas de la semana anterior: drift con Evidently, drift contra desempeño, reentrenamiento y A/B testing.
-- `images`: genera un smoke model de P1 y su `model.onnx`, construye las imágenes de MLflow y de la API con caché de capas de GitHub Actions y levanta el sistema con `docker compose up --wait`. Después prueba `/health` de MLflow, `/model-info` y `/p1/predict` con ONNX, encola un lote y espera a que el worker lo termine, repite la predicción con `INFERENCE_BACKEND=sklearn` y detiene todo con `docker compose down -v`.
+- `tests`: pytest en Linux y, en PR hacia `main` o push a `main`, también en macOS, con caché de pip. Incluye pruebas de datos, modelos, API (lotes válidos e inválidos), ONNX, cola RQ, Evidently, A/B testing y FinOps.
+- `images`: genera un smoke model de P1 y su `model.onnx`, construye las imágenes de MLflow y de la API con caché de capas de GitHub Actions y levanta el sistema con `docker compose up --wait`. Después prueba `/health` de MLflow, `/model-info`, `/p1/predict` (200 y 422 en lote inválido) con ONNX, encola un lote y espera a que el worker lo termine, repite la predicción con `INFERENCE_BACKEND=sklearn` y detiene todo con `docker compose down -v`.
 
 El workflow [`pipeline.yml`](.github/workflows/pipeline.yml) tiene dos jobs. `calidad` corre las pruebas, `make security` y una búsqueda de credenciales. Si pasa, `pipeline` clona el repositorio en un runner limpio y ejecuta sin pasos manuales: servidor de tracking, ingesta, características, validación de datos con DeepChecks, entrenamiento de todos los modelos, dos búsquedas, registro, evaluación contra baselines e inferencia con los tres modelos `champion`. Después reentrena P2, genera el reporte de drift con Evidently y corre el A/B testing. Al final exporta el champion de P1 y su `model.onnx` (revisando la paridad con sklearn), construye la imagen de la API, la prueba con peticiones válidas e inválidas y corre una prueba corta de Locust con `docker stats`. En cada push a `main` publica la imagen en GHCR (`ghcr.io/oscartrix/mibici-api`, etiquetas `latest` y el SHA del commit) para `linux/amd64` y `linux/arm64`. Los reportes de validación, evaluación, drift, A/B testing y carga se suben como artefactos.
 

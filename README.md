@@ -72,7 +72,7 @@ El detalle completo de la formulación se encuentra en [`references/ml-canvas.md
 ├── references/
 │   ├── ml-canvas.md         <- Machine Learning Canvas completo para P1, P2 y P3
 │   └── architecture/        <- Diagramas de arquitectura (Markdown/Mermaid, HTML interactivo y PNG)
-├── docs/                    <- Reportes PDF (incluye TC5061_Proyecto_Final_Equipo11.pdf), model_card.md, monitoreo.md, finops.md, analisis_onnx.md y evidencia
+├── docs/                    <- Reportes PDF, model_card.md, monitoreo.md, finops.md, analisis_onnx.md y evidencia
 ├── reports/
 │   ├── propuesta_equipo11.md <- Documento integrador de la propuesta y resultados con APA 7
 │   ├── carga/               <- CSV de Locust y docker stats por motor, figuras y tablas de FinOps
@@ -727,7 +727,7 @@ make ab-test                                   # champion contra retrain-jun sob
 
 El workflow [`ci.yml`](.github/workflows/ci.yml) es la revisión rápida y corre en cada push a cualquier rama y en cada PR hacia `main`:
 
-- `tests`: pytest en Linux y, en PR hacia `main` o push a `main`, también en macOS, con caché de pip. Incluye pruebas de datos, modelos, API (lotes válidos e inválidos), ONNX, cola RQ, Evidently, A/B testing y FinOps.
+- `tests`: pytest en Linux y, en PR hacia `main` o corrida manual, también en macOS, con caché de pip. Incluye pruebas de datos, modelos, API (lotes válidos e inválidos), ONNX, cola RQ, Evidently, A/B testing y FinOps.
 - `images`: genera un smoke model de P1 y su `model.onnx`, construye las imágenes de MLflow y de la API con caché de capas de GitHub Actions y levanta el sistema con `docker compose up --wait`. Después prueba `/health` de MLflow, `/model-info`, `/p1/predict` (200 y 422 en lote inválido) con ONNX, encola un lote y espera a que el worker lo termine, repite la predicción con `INFERENCE_BACKEND=sklearn` y detiene todo con `docker compose down -v`.
 
 El workflow [`pipeline.yml`](.github/workflows/pipeline.yml) tiene dos jobs. `calidad` corre las pruebas, `make security` y una búsqueda de credenciales. Si pasa, `pipeline` clona el repositorio en un runner limpio y ejecuta sin pasos manuales: servidor de tracking, ingesta, características, validación de datos con DeepChecks, entrenamiento de todos los modelos, dos búsquedas, registro, evaluación contra baselines e inferencia con los tres modelos `champion`. Después reentrena P2, genera el reporte de drift con Evidently y corre el A/B testing. Al final exporta el champion de P1 y su `model.onnx` (revisando la paridad con sklearn), construye la imagen de la API, la prueba con peticiones válidas e inválidas y corre una prueba corta de Locust con `docker stats`. En cada push a `main` publica la imagen en GHCR (`ghcr.io/oscartrix/mibici-api`, etiquetas `latest` y el SHA del commit) para `linux/amd64` y `linux/arm64`. Los reportes de validación, evaluación, drift, A/B testing y carga se suben como artefactos.

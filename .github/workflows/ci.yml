@@ -15,7 +15,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # macOS solo corre en PR hacia main o corrida manual (ahorra minutos en pushes)
+        os: ${{ (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && fromJSON('["ubuntu-latest", "macos-latest"]') || fromJSON('["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -93,6 +94,11 @@ jobs:
             -H 'Content-Type: application/json' -d '{"instances":[{"lag_1d":12.0,"lag_7d":11.0,"lag_14d":3.0,"lag_21d":4.0,"rolling_mean_7d":11.857143,"capacity":19,"day_of_week":2,"month":9,"is_weekend":0,"is_holiday":0,"zone":"ZPN"}]}')
           cat respuesta.json
           [ "$code" = 200 ]
+          code=$(curl -s -o respuesta_422.json -w '%{http_code}' -X POST http://127.0.0.1:8000/p1/predict \
+            -H 'Content-Type: application/json' -d '{"instances":[{"lag_1d":12.0,"lag_7d":11.0,"lag_14d":3.0,"lag_21d":4.0,"rolling_mean_7d":11.857143,"capacity":19,"day_of_week":2,"month":9,"is_weekend":0,"is_holiday":0,"zone":"ZPN"},{"lag_1d":12.0,"lag_7d":11.0,"lag_14d":3.0,"lag_21d":4.0,"rolling_mean_7d":11.857143,"capacity":19,"day_of_week":2,"month":13,"is_weekend":0,"is_holiday":0,"zone":"ZPN"}]}')
+          cat respuesta_422.json
+          [ "$code" = 422 ]
+          grep -q '"loc":\["body","instances",1,"month"\]' respuesta_422.json
 
       - name: Probar la cola de predicciones con Redis y RQ
         run: |

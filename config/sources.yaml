@@ -1,6 +1,6 @@
 # Fuente: https://mibici.net/es/datos-abiertos/
 
-stations: https://mibici.net/site/assets/files/1118/nomenclatura_2026_09.csv
+stations: https://mibici.net/site/assets/files/1118/nomenclatura_2026_10.csv
 
 trips:
   '2024-01': https://mibici.net/site/assets/files/61450/datos_abiertos_2024_01.csv
